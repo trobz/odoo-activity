@@ -83,6 +83,19 @@ def _systemd_exec_start(inst: Instance, host: Host) -> str:
     return res.stdout if res.returncode == 0 else ""
 
 
+def _venv_from_procs(inst: Instance, target: Host, get_workdir) -> str | None:
+    for proc in probes.procs_of(inst, target):
+        env_venv = probes._environ_of(proc["pid"], target).get("VIRTUAL_ENV", "").strip()
+        if env_venv and _is_venv_dir(env_venv, target):
+            return env_venv
+        cmd_venv = _venv_from_command(proc["cmd"], target) or _venv_from_command(
+            proc["cmd"], target, workdir=get_workdir()
+        )
+        if cmd_venv:
+            return cmd_venv
+    return None
+
+
 def resolve_venv_path(inst: Instance, host: Host = LOCAL) -> str | None:
     """Resolve the full virtual environment path for `inst` on `host`, or None."""
     target = probes.container_host(inst, host)
@@ -95,21 +108,12 @@ def resolve_venv_path(inst: Instance, host: Host = LOCAL) -> str | None:
         return workdir
 
     # 1. Live processes (master + descendants, so shell/pew wrappers don't hide the real venv).
-    for proc in probes.procs_of(inst, target):
-        env_venv = probes._environ_of(proc["pid"], target).get("VIRTUAL_ENV", "").strip()
-        if env_venv and _is_venv_dir(env_venv, target):
-            return _canonical_path(env_venv, target)
-        cmd_venv = _venv_from_command(proc["cmd"], target)
-        if cmd_venv:
-            return _canonical_path(cmd_venv, target)
-        cmd_venv = _venv_from_command(proc["cmd"], target, workdir=get_workdir())
-        if cmd_venv:
-            return _canonical_path(cmd_venv, target)
+    proc_venv = _venv_from_procs(inst, target, get_workdir)
+    if proc_venv:
+        return _canonical_path(proc_venv, target)
 
     # 2. Stopped (or wrapper) fallback: manager command line / systemd ExecStart.
-    cmd = inst.get("command") or ""
-    if not cmd and inst.get("manager") == "systemd":
-        cmd = _systemd_exec_start(inst, target)
+    cmd = inst.get("command") or (_systemd_exec_start(inst, target) if inst.get("manager") == "systemd" else "")
     if cmd:
         cmd_venv = _venv_from_command(cmd, target) or _venv_from_command(cmd, target, workdir=get_workdir())
         if cmd_venv:
@@ -195,23 +199,7 @@ def _run_uv_freeze(target_python: str, host: Host) -> tuple[list[str] | None, st
     return None, err or f"uv pip freeze exited with {res.returncode}"
 
 
-def freeze_deps(venv_path: str, venv_type: VenvType, host: Host = LOCAL) -> list[str]:
-    """Return frozen dependency lines for `venv_path` using uv or the venv's pip."""
-    pip_bins = [f"{venv_path}/bin/{name}" for name in ("pip", "pip3") if host.is_file(f"{venv_path}/bin/{name}")]
-    python = _python_binary(venv_path, host)
-
-    if venv_type == "uv":
-        deps, err = _run_uv_freeze(venv_path, host)
-        if deps is not None:
-            return deps
-        if pip_bins:
-            deps, pip_err = _run_pip_freeze(pip_bins[0], host)
-            if deps is not None:
-                return deps
-            err = f"{err}; fallback pip freeze failed: {pip_err}"
-        raise ValueError(f"failed to freeze uv venv {venv_path}: {err}")
-
-    # Legacy venv: prefer the venv's own pip (uv pip freeze can return empty on legacy/py2 venvs).
+def _freeze_legacy(venv_path: str, pip_bins: list[str], python: str | None, host: Host) -> list[str]:
     last_err = ""
     if pip_bins:
         deps, last_err = _run_pip_freeze(pip_bins[0], host)
@@ -231,6 +219,25 @@ def freeze_deps(venv_path: str, venv_type: VenvType, host: Host = LOCAL) -> list
 
     msg = f"failed to freeze legacy venv {venv_path}: {last_err or 'no pip or python binary found'}"
     raise ValueError(msg)
+
+
+def freeze_deps(venv_path: str, venv_type: VenvType, host: Host = LOCAL) -> list[str]:
+    """Return frozen dependency lines for `venv_path` using uv or the venv's pip."""
+    pip_bins = [f"{venv_path}/bin/{name}" for name in ("pip", "pip3") if host.is_file(f"{venv_path}/bin/{name}")]
+    if venv_type == "uv":
+        deps, err = _run_uv_freeze(venv_path, host)
+        if deps is not None:
+            return deps
+        if pip_bins:
+            deps, pip_err = _run_pip_freeze(pip_bins[0], host)
+            if deps is not None:
+                return deps
+            err = f"{err}; fallback pip freeze failed: {pip_err}"
+        msg = f"failed to freeze uv venv {venv_path}: {err}"
+        raise ValueError(msg)
+
+    # Legacy venv: prefer the venv's own pip (uv pip freeze can return empty on legacy/py2 venvs).
+    return _freeze_legacy(venv_path, pip_bins, _python_binary(venv_path, host), host)
 
 
 def retrieve(inst: Instance, host: Host = LOCAL) -> dict:

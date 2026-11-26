@@ -785,9 +785,9 @@ def retrieve(database: str, pg: PgTarget, host: Host = LOCAL) -> dict:
     }
 
 
-class ConfigAuditPlugin(Plugin):
-    """MCP-only configuration inventory, enabled explicitly at launch."""
+class SettingsAuditPlugin(Plugin):
+    """MCP-only settings & configuration inventory, enabled explicitly at launch."""
 
-    name = "config-audit"
+    name = "settings-audit"
     default = False
     requires = ()

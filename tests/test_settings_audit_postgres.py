@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from odoo_activity.plugins.config_audit import _COMPANY_COLUMNS_SQL, _PAGE_COLUMNS_SQL, _WEBSITE_COLUMNS_SQL
+from odoo_activity.plugins.settings_audit import _COMPANY_COLUMNS_SQL, _PAGE_COLUMNS_SQL, _WEBSITE_COLUMNS_SQL
 
 
 def test_company_columns_follow_search_path(tmp_path):

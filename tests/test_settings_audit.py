@@ -5,7 +5,7 @@ import sqlite3
 import pytest
 
 from odoo_activity import mcp_server, plugins
-from odoo_activity.plugins import config_audit as ca
+from odoo_activity.plugins import settings_audit as ca
 from odoo_activity.probes import LOCAL, PgTarget
 
 
@@ -64,20 +64,20 @@ def test_query_errors_do_not_return_partial_audit(monkeypatch, failure_call):
 
 def test_plugin_is_discovered_but_opt_in():
     installed, _ = plugins.load()
-    assert any(p.name == "config-audit" for p in installed)
-    assert "config-audit" not in [p.name for p in plugins.select(installed, [], [])]
-    assert [p.name for p in plugins.select(installed, ["config-audit"], [])] == ["config-audit"]
+    assert any(p.name == "settings-audit" for p in installed)
+    assert "settings-audit" not in [p.name for p in plugins.select(installed, [], [])]
+    assert [p.name for p in plugins.select(installed, ["settings-audit"], [])] == ["settings-audit"]
 
 
 def test_mcp_gate_and_instance_connection(monkeypatch):
     monkeypatch.setattr(mcp_server, "_resolve_host", lambda *_: LOCAL)
     monkeypatch.setattr(mcp_server, "_enabled_plugins", set())
-    with pytest.raises(ValueError, match="config-audit disabled"):
-        mcp_server.config_audit("instance", "db")
-    monkeypatch.setattr(mcp_server, "_enabled_plugins", {"config-audit"})
+    with pytest.raises(ValueError, match="settings-audit disabled"):
+        mcp_server.settings_audit("instance", "db")
+    monkeypatch.setattr(mcp_server, "_enabled_plugins", {"settings-audit"})
     monkeypatch.setattr(mcp_server, "_find", lambda *_: None)
     with pytest.raises(ValueError, match="no such instance"):
-        mcp_server.config_audit("instance", "db")
+        mcp_server.settings_audit("instance", "db")
     inst = {"name": "instance"}
     pg = PgTarget()
     monkeypatch.setattr(mcp_server, "_find", lambda *_: inst)
@@ -92,7 +92,7 @@ def test_mcp_gate_and_instance_connection(monkeypatch):
 
     monkeypatch.setattr(mcp_server.probes, "pg_target_of", connection)
     monkeypatch.setattr(ca, "retrieve", retrieve)
-    assert mcp_server.config_audit("instance", "db")["instance"] == "instance"
+    assert mcp_server.settings_audit("instance", "db")["instance"] == "instance"
 
 
 _TABLES = """

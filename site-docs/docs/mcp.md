@@ -83,14 +83,14 @@ See [Keybindings & Tabs — POS](keybindings.md#pos) for what each field
 means, including how it degrades on an instance whose version is missing a
 field.
 
-## `--enable-plugins=config-audit`
+## `--enable-plugins=settings-audit`
 
 Bundled and opt-in, with no additional dependencies. Start `oa-mcp` or
-`oa-mcp-multi` with `--enable-plugins=config-audit`.
+`oa-mcp-multi` with `--enable-plugins=settings-audit`.
 
 | Tool | What it returns |
 |---|---|
-| `config_audit` | Installed modules (name, version, auto-install flag, state) and allowlisted configuration parameters for one database. |
+| `settings_audit` | Installed modules (name, version, auto-install flag, state) and allowlisted configuration parameters for one database. |
 
 Call with `name` (instance name), `db`, and optionally `host` / `ssh_port`.
 The tool uses the instance's PostgreSQL connection and the normal pinned-host

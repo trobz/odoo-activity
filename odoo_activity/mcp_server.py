@@ -962,10 +962,10 @@ def pos_status(env: str) -> list[dict]:
 
 @mcp.tool()
 @_pinned_host
-def config_audit(name: str, db: str, *, target: Host) -> dict:
+def settings_audit(name: str, db: str, *, target: Host) -> dict:
     """Retrieve installed modules and allowlisted stored config parameters.
 
-    Requires --enable-plugins=config-audit. Reads PostgreSQL directly using
+    Requires --enable-plugins=settings-audit. Reads PostgreSQL directly using
     the instance's connection settings; no odooly or odoo-db installation
     required. Unset parameters are null, not inferred effective defaults.
     When OCA password_security is installed, `password_security.companies`
@@ -989,10 +989,10 @@ def config_audit(name: str, db: str, *, target: Host) -> dict:
         host: SSH alias or hostname; omit for the server's default host.
         ssh_port: optional SSH port.
     """
-    if "config-audit" not in _enabled_plugins:
-        msg = "config-audit disabled -- restart the server with --enable-plugins=config-audit"
+    if "settings-audit" not in _enabled_plugins:
+        msg = "settings-audit disabled -- restart the server with --enable-plugins=settings-audit"
         raise ValueError(msg)
-    from odoo_activity.plugins.config_audit import retrieve
+    from odoo_activity.plugins.settings_audit import retrieve
 
     inst = _find(name, target)
     if inst is None:
