@@ -195,7 +195,7 @@ Bundled and opt-in, with no additional dependencies. Start `oa-mcp` or
 
 | Tool | What it returns |
 |---|---|
-| `venv_audit` | Exports full `venv_path`, `python_version`, `type` (`uv` or `legacy`), and frozen `deps` (`uv pip freeze` or `pip freeze`) for one instance to `venv.json` in a private `0700` run directory; returns a summary manifest with `run_dir`, `path`, and `deps_count`. |
+| `venv_audit` | Exports full `venv_path`, `python_version`, `type` (`uv`, `legacy`, or `odoo.sh`), and frozen `deps` (`uv pip freeze` or `pip freeze`) for one instance to `venv.json` in a private `0700` run directory; returns a summary manifest with `run_dir`, `path`, and `deps_count`. |
 
 Call with `name` (instance name), optionally `output_dir`, and optionally
 `host` / `ssh_port`. Writes `venv.json` (`0600`) under `/tmp/oa-venv-audit/run-*`
@@ -204,7 +204,9 @@ environment from the live process (`VIRTUAL_ENV` or argv), falling back to the
 manager command / systemd `ExecStart` and `<workdir>/.venv` when stopped. Uses
 `pyvenv.cfg` (`uv = ...`) to distinguish `uv` venvs (frozen with `uv pip freeze --python <venv>`)
 from `legacy` venvs (frozen with the venv's own `pip freeze --all`, retrying
-without `--all` for older pip).
+without `--all` for older pip). On `odoo.sh` builds (no virtualenv), sets
+`venv_path` to `null`, `type` to `"odoo.sh"`, reads `python3 -V`, and runs
+`pip freeze` directly.
 
 ## `--enable-plugins=users-audit`
 

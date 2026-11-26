@@ -92,13 +92,7 @@ def test_systemd_exports_raw_files_privately_without_echoing_secrets(monkeypatch
         'Environment="PGPASSWORD=topsecret" "ODOO_ENV=prod"\n'
         "ExecStart=/opt/odoo/prod/.venv/bin/odoo -c config/odoo.conf -w clipass\n"
     )
-    odoo_conf = (
-        "[options]\n"
-        "admin_passwd = $pbkdf2-sha512$secret\n"
-        "db_user = odoo\n"
-        "db_password = False\n"
-        "workers = 4\n"
-    )
+    odoo_conf = "[options]\nadmin_passwd = $pbkdf2-sha512$secret\ndb_user = odoo\ndb_password = False\nworkers = 4\n"
     server_env = "export API_TOKEN=tok-123\nLOG_LEVEL=info\n"
     host = _FakeHost(
         files={
@@ -106,7 +100,11 @@ def test_systemd_exports_raw_files_privately_without_echoing_secrets(monkeypatch
             "/opt/odoo/prod/config/server.env": server_env,
         },
         responses={
-            ("systemctl", "--user", "show", "prod.service", "-p", "FragmentPath"): (0, f"FragmentPath={unit_path}\n", ""),
+            ("systemctl", "--user", "show", "prod.service", "-p", "FragmentPath"): (
+                0,
+                f"FragmentPath={unit_path}\n",
+                "",
+            ),
             ("systemctl", "--user", "cat", "--no-pager", "prod.service"): (0, unit_content, ""),
         },
     )
@@ -152,9 +150,7 @@ def test_systemd_exports_raw_files_privately_without_echoing_secrets(monkeypatch
 def test_supervisor_launcher_and_server_conf_fallback(monkeypatch, tmp_path):
     sup_path = f"{probes.SUPERVISOR_CONFD}/legacy14.conf"
     sup_content = (
-        "[program:legacy14]\n"
-        "directory=/srv/legacy14\n"
-        "command=venv/bin/python odoo-bin -c config/server.conf\n"
+        "[program:legacy14]\ndirectory=/srv/legacy14\ncommand=venv/bin/python odoo-bin -c config/server.conf\n"
     )
     server_conf = "[options]\nlist_db = False\nworkers = 2\n"
     host = _FakeHost(
@@ -275,3 +271,80 @@ def test_pg_role_uses_effective_cli_overrides_and_avoids_export_name_collision(m
     assert result["odoo_conf"]["export_path"] != result["server_env"]["export_path"]
     assert Path(result["odoo_conf"]["export_path"]).read_text() == file_conf
     assert Path(result["server_env"]["export_path"]).read_text() == env_content
+
+
+def test_emoi_supervisor_resolves_workdir_env_conf_and_skips_wrapper_flags(monkeypatch, tmp_path):
+    sup_path = f"{probes.SUPERVISOR_CONFD}/openerp-kw-prod.conf"
+    sup_content = (
+        "[program:openerp-kw-prod]\ncommand=emoi --work-dir /opt/openerp/openerp-kw-prod --env odoo01 odoo start\n"
+    )
+    odoo01_conf = "[options]\ndb_user = openerp-kw-prod\nlist_db = False\n"
+    odoo01_env = "ODOO_ENV=odoo01\n"
+    host = _FakeHost(
+        files={
+            sup_path: sup_content,
+            "/opt/openerp/openerp-kw-prod/config/odoo01.conf": odoo01_conf,
+            "/opt/openerp/openerp-kw-prod/config/odoo01.env": odoo01_env,
+        },
+        responses={},
+    )
+    monkeypatch.setattr(probes, "instance_workdir", lambda *_: Path("."))
+    monkeypatch.setattr(probes, "instance_config", lambda *_: (Path("."), None))
+    monkeypatch.setattr(
+        probes,
+        "pg_target_of",
+        lambda *_args, parser=None: probes.PgTarget(user=parser.get("options", "db_user") if parser else None),
+    )
+    monkeypatch.setattr(
+        probes, "_psql_csv", lambda _sql, _db, params, *_rest: ([[params["role"], "f", "f", "f", "t"]], "")
+    )
+
+    result = ca.retrieve(_inst(name="openerp-kw-prod", manager="supervisor"), host, output_dir=tmp_path)
+    assert result["workdir"] == "/opt/openerp/openerp-kw-prod"
+    assert result["has_cli_override"] is False
+    assert result["cli_override_keys"] == []
+    assert result["odoo_conf"]["source_path"] == "/opt/openerp/openerp-kw-prod/config/odoo01.conf"
+    assert Path(result["odoo_conf"]["export_path"]).name == "odoo01.conf"
+    assert Path(result["odoo_conf"]["export_path"]).read_text() == odoo01_conf
+    assert result["server_env"]["source_path"] == "/opt/openerp/openerp-kw-prod/config/odoo01.env"
+    assert Path(result["server_env"]["export_path"]).read_text() == odoo01_env
+    assert result["pg_role"] == {"role": "openerp-kw-prod", "found": True, "rights": ["LOGIN"], "error": None}
+
+    # Real Odoo CLI overrides after `--` are still detected.
+    assert ca._cli_override_keys_from_cmd("emoi --work-dir /opt/a --env odoo01 odoo start -- --dev=xml") == {"dev"}
+
+
+def test_emoi_workdir_and_env_take_precedence_over_manager_defaults(monkeypatch, tmp_path):
+    sup_path = f"{probes.SUPERVISOR_CONFD}/emoi-app.conf"
+    sup_content = (
+        "[program:emoi-app]\ndirectory=/srv/launcher\ncommand=emoi --work-dir /srv/project --env odoo01 odoo start\n"
+    )
+    odoo01_conf = "[options]\ndb_user = actual\n"
+    host = _FakeHost(
+        files={
+            sup_path: sup_content,
+            "/srv/launcher/config/odoo.conf": "[options]\ndb_user = other\n",
+            "/srv/project/config/odoo01.conf": odoo01_conf,
+        },
+        responses={},
+    )
+    # Manager reports /srv/launcher and instance_config points to the wrong odoo.conf (`other`).
+    monkeypatch.setattr(probes, "instance_workdir", lambda *_: Path("/srv/launcher"))
+    import configparser
+
+    wrong = configparser.RawConfigParser()
+    wrong.read_string("[options]\ndb_user = other\n")
+    monkeypatch.setattr(probes, "instance_config", lambda *_: (Path("/srv/launcher"), wrong))
+    monkeypatch.setattr(
+        probes,
+        "pg_target_of",
+        lambda *_args, parser=None: probes.PgTarget(user=parser.get("options", "db_user") if parser else None),
+    )
+    monkeypatch.setattr(
+        probes, "_psql_csv", lambda _sql, _db, params, *_rest: ([[params["role"], "f", "t", "f", "t"]], "")
+    )
+
+    result = ca.retrieve(_inst(name="emoi-app", manager="supervisor"), host, output_dir=tmp_path)
+    assert result["workdir"] == "/srv/project"
+    assert result["odoo_conf"]["source_path"] == "/srv/project/config/odoo01.conf"
+    assert result["pg_role"] == {"role": "actual", "found": True, "rights": ["CREATEDB", "LOGIN"], "error": None}

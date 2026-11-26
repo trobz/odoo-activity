@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 WORK_DIR = Path("/tmp/oa-venv-audit")
 
-VenvType = Literal["uv", "legacy"]
+VenvType = Literal["uv", "legacy", "odoo.sh"]
 
 _PYTHON_VERSION_RE = re.compile(r"Python\s+(\d+(?:\.\d+){1,2})", re.IGNORECASE)
 _EXEC_PATH_RE = re.compile(r"(?:^|[\s=\"'])([^\s\"';&|=]+/bin/[^\s\"';&|]+)")
@@ -157,6 +157,16 @@ def _python_binary(venv_path: str, host: Host) -> str | None:
     return None
 
 
+def _read_python_binary_version(python: str, host: Host) -> str | None:
+    res = host.run([python, "-V"])
+    if res.returncode != 0:
+        return None
+    # Python 2 prints `Python 2.7.x` to stderr; Python 3 prints to stdout.
+    combined = f"{res.stdout}\n{res.stderr}"
+    match = _PYTHON_VERSION_RE.search(combined)
+    return match.group(1) if match else None
+
+
 def read_python_version(venv_path: str, pyvenv_cfg: str | None, host: Host = LOCAL) -> str | None:
     """Read Python version from `pyvenv.cfg` (`version_info`/`version`), falling back to `python -V`."""
     if pyvenv_cfg:
@@ -170,15 +180,7 @@ def read_python_version(venv_path: str, pyvenv_cfg: str | None, host: Host = LOC
                         if parsed:
                             return parsed
     python = _python_binary(venv_path, host)
-    if not python:
-        return None
-    res = host.run([python, "-V"])
-    if res.returncode != 0:
-        return None
-    # Python 2 prints `Python 2.7.x` to stderr; Python 3 prints to stdout.
-    combined = f"{res.stdout}\n{res.stderr}"
-    match = _PYTHON_VERSION_RE.search(combined)
-    return match.group(1) if match else None
+    return _read_python_binary_version(python, host) if python else None
 
 
 def _run_pip_freeze(pip_bin: str, host: Host) -> tuple[list[str] | None, str]:
@@ -244,9 +246,34 @@ def freeze_deps(venv_path: str, venv_type: VenvType, host: Host = LOCAL) -> list
     return _freeze_legacy(venv_path, pip_bins, _python_binary(venv_path, host), host)
 
 
+def _freeze_odoosh(host: Host) -> list[str]:
+    """Run `pip freeze` directly on an odoo.sh host (no virtualenv)."""
+    last_err = ""
+    for pip_bin in ("pip", "pip3"):
+        deps, last_err = _run_pip_freeze(pip_bin, host)
+        if deps is not None:
+            return deps
+    res = host.run(["python3", "-m", "pip", "freeze", "--all"])
+    if res.returncode != 0 and "--all" in (res.stderr or res.stdout):
+        res = host.run(["python3", "-m", "pip", "freeze"])
+    if res.returncode == 0:
+        return [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+    err = (res.stderr or res.stdout).strip() or last_err or "pip freeze failed"
+    msg = f"failed to freeze odoo.sh environment: {err}"
+    raise ValueError(msg)
+
+
 def retrieve(inst: Instance, host: Host = LOCAL) -> dict:
-    """Return venv path, Python version, type (`uv`|`legacy`), and frozen `deps` for `inst`."""
+    """Return venv path, Python version, type (`uv`|`legacy`|`odoo.sh`), and frozen `deps` for `inst`."""
     target = probes.container_host(inst, host)
+    if inst.get("manager") == "odoosh":
+        python_version = _read_python_binary_version("python3", target) or _read_python_binary_version("python", target)
+        return {
+            "venv_path": None,
+            "python_version": python_version,
+            "type": "odoo.sh",
+            "deps": _freeze_odoosh(target),
+        }
     venv_path = resolve_venv_path(inst, host)
     if not venv_path:
         msg = f"no virtual environment found for instance {inst['name']}"

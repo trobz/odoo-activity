@@ -270,6 +270,24 @@ def test_relative_supervisor_venv_command_resolved_against_workdir(monkeypatch):
     }
 
 
+def test_odoosh_runs_python3_and_pip_freeze_directly():
+    host = _FakeHost(
+        files={},
+        responses={
+            ("python3", "-V"): (0, "Python 3.14.4\n", ""),
+            ("sh", "-c", "pip freeze --all"): (0, "acme==4.0.0\nlxml==5.3.0\n", ""),
+        },
+    )
+    inst = _inst(name="my-build-main-1234", manager="odoosh")
+    result = va.retrieve(inst, host)
+    assert result == {
+        "venv_path": None,
+        "python_version": "3.14.4",
+        "type": "odoo.sh",
+        "deps": ["acme==4.0.0", "lxml==5.3.0"],
+    }
+
+
 def test_freeze_failure_raises(monkeypatch):
     venv = "/opt/odoo/broken/.venv"
     host = _FakeHost(

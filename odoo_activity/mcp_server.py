@@ -1009,11 +1009,12 @@ def venv_audit(name: str, output_dir: str | None = None, *, target: Host) -> dic
     environment path (from its live process, manager command line, or
     `<workdir>/.venv`), detects whether it is `uv`-managed or `legacy` via
     `pyvenv.cfg`, reads its Python version, and freezes dependencies via
-    `uv pip freeze` or `pip freeze`. Writes the full JSON (`venv.json`,
-    including `deps`) as a `0600` file inside a fresh private `0700` directory
-    under `/tmp/oa-venv-audit` (or `output_dir`) and returns a summary manifest
-    with `run_dir`, `path`, `venv_path`, `python_version`, `type`, and
-    `deps_count`.
+    `uv pip freeze` or `pip freeze`. For `odoo.sh` builds (no virtualenv),
+    reports `venv_path: null`, `type: "odoo.sh"`, `python3 -V`, and direct
+    `pip freeze`. Writes the full JSON (`venv.json`, including `deps`) as a
+    `0600` file inside a fresh private `0700` directory under
+    `/tmp/oa-venv-audit` (or `output_dir`) and returns a summary manifest with
+    `run_dir`, `path`, `venv_path`, `python_version`, `type`, and `deps_count`.
 
     Args:
         name: instance name from list_instances.

@@ -152,11 +152,11 @@ are never returned in the MCP response. Enable it with
 ## venv-audit
 
 An opt-in MCP plugin for exporting the Python virtual environment backing an
-Odoo instance (`venv_path`, `python_version`, `type` (`uv` or `legacy`), and
-frozen `deps`) to `venv.json` under `/tmp/oa-venv-audit` (private `0700` run
-directory). Enable it with `--enable-plugins=venv-audit` and call
-`venv_audit(name)`. See [MCP](mcp.md#--enable-pluginsvenv-audit). It has no TUI
-tab.
+Odoo instance (`venv_path`, `python_version`, `type` (`uv`, `legacy`, or
+`odoo.sh`), and frozen `deps`) to `venv.json` under `/tmp/oa-venv-audit`
+(private `0700` run directory). Enable it with `--enable-plugins=venv-audit` and
+call `venv_audit(name)`. See [MCP](mcp.md#--enable-pluginsvenv-audit). It has
+no TUI tab.
 
 ## users-audit and password-audit
 
