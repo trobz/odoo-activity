@@ -11,8 +11,15 @@ The rules are the same and security-critical, so they live here once:
 
 from __future__ import annotations
 
+import hashlib
 import os
+import re
+import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from odoo_activity.host import Host
 
 
 def ensure_dir(d: Path) -> Path:
@@ -36,3 +43,34 @@ def safe_write(path: Path, content: str | bytes) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as fh:
         fh.write(content.encode("utf-8") if isinstance(content, str) else content)
+
+
+def slug(value: str, fallback: str) -> str:
+    """A filesystem-safe path component; never empty, never traversing."""
+    clean = re.sub(r"[^a-zA-Z0-9_.-]", "_", value)[:100].strip(".") or fallback
+    if clean != value:
+        clean += "~" + hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
+    return clean
+
+
+def host_identity(host: Host) -> str:
+    """Stable host identifier used as the top-level directory inside an audit run."""
+    identity = host.alias or "local"
+    if host.port is not None:
+        identity += f":{host.port}"
+    if host.container is not None:
+        identity += f"/{host.container}"
+    return identity
+
+
+def create_run_dir(default_root: Path, root: Path | None = None) -> Path:
+    """Create a fresh 0700 `run-*` directory under `root` (or `default_root`)."""
+    if root is not None:
+        Path(root).mkdir(parents=True, mode=0o700, exist_ok=True)
+    base = ensure_dir(Path(root) if root is not None else default_root).absolute()
+    return ensure_dir(Path(tempfile.mkdtemp(prefix="run-", dir=base)))
+
+
+def instance_dir(run: Path, host: Host, instance: str) -> Path:
+    """Create and return the 0700 `<run>/<host>/<instance>` directory."""
+    return ensure_dir(ensure_dir(run / slug(host_identity(host), "local")) / slug(instance, "instance"))

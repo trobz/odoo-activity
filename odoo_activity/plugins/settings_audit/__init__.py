@@ -25,9 +25,13 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 
 from odoo_activity.plugins import Plugin
+from odoo_activity.plugins._private import create_run_dir, instance_dir, safe_write, slug
 from odoo_activity.probes import LOCAL, Host, PgTarget, _psql_csv
+
+WORK_DIR = Path("/tmp/oa-settings-audit")
 
 # Explicit allowlist: never export arbitrary parameters (database.secret,
 # API tokens, etc.). Missing keys remain None, with no assumed Odoo defaults.
@@ -782,6 +786,30 @@ def retrieve(database: str, pg: PgTarget, host: Host = LOCAL) -> dict:
         "websites": websites,
         # None: website module not installed; otherwise anti-bot, form_models, public_mailing_lists
         "website_globals": website_globals,
+    }
+
+
+def export(
+    instance: str,
+    database: str,
+    pg: PgTarget,
+    host: Host = LOCAL,
+    *,
+    output_dir: Path | None = None,
+) -> dict:
+    """Retrieve settings audit and write the full JSON to a private 0700 run directory."""
+    payload = retrieve(database, pg, host)
+    run = create_run_dir(WORK_DIR, output_dir)
+    dest_dir = instance_dir(run, host, instance)
+    dest = dest_dir / f"{slug(database, 'database')}_settings.json"
+    safe_write(dest, json.dumps({"instance": instance, **payload}, indent=2) + "\n")
+    return {
+        "instance": instance,
+        "database": database,
+        "run_dir": str(run),
+        "path": str(dest),
+        "modules_count": len(payload["modules"]),
+        "websites_count": len(payload["websites"]) if payload["websites"] is not None else None,
     }
 
 

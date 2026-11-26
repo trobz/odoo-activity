@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import stat
 import subprocess
 from pathlib import Path
 from typing import cast
@@ -52,13 +54,15 @@ def test_plugin_is_discovered_but_opt_in():
     assert [p.name for p in plugins.select(installed, ["venv-audit"], [])] == ["venv-audit"]
 
 
-def test_mcp_gate_and_instance_lookup(monkeypatch):
+def test_mcp_gate_and_instance_lookup(monkeypatch, tmp_path):
     monkeypatch.setattr(mcp_server, "_resolve_host", lambda *_: LOCAL)
     monkeypatch.setattr(mcp_server, "_enabled_plugins", set())
     with pytest.raises(ValueError, match="venv-audit disabled"):
         mcp_server.venv_audit("odoo.service")
 
     monkeypatch.setattr(mcp_server, "_enabled_plugins", {"venv-audit"})
+    with pytest.raises(ValueError, match="output_dir must be a non-empty"):
+        mcp_server.venv_audit("odoo.service", output_dir="   ")
     monkeypatch.setattr(mcp_server, "_find", lambda *_: None)
     with pytest.raises(ValueError, match="no such instance"):
         mcp_server.venv_audit("odoo.service")
@@ -71,13 +75,18 @@ def test_mcp_gate_and_instance_lookup(monkeypatch):
         return {"venv_path": "/opt/odoo/.venv", "python_version": "3.11.13", "type": "uv", "deps": ["lxml==5.3.0"]}
 
     monkeypatch.setattr(va, "retrieve", fake_retrieve)
-    assert mcp_server.venv_audit("odoo.service") == {
-        "instance": "odoo.service",
-        "venv_path": "/opt/odoo/.venv",
-        "python_version": "3.11.13",
-        "type": "uv",
-        "deps": ["lxml==5.3.0"],
-    }
+    manifest = mcp_server.venv_audit("odoo.service", output_dir=str(tmp_path))
+    assert manifest["instance"] == "odoo.service"
+    assert manifest["venv_path"] == "/opt/odoo/.venv"
+    assert manifest["python_version"] == "3.11.13"
+    assert manifest["type"] == "uv"
+    assert manifest["deps_count"] == 1
+    assert "lxml==5.3.0" not in str(manifest)
+    exported = Path(manifest["path"])
+    assert stat.S_IMODE(Path(manifest["run_dir"]).stat().st_mode) == 0o700
+    assert stat.S_IMODE(exported.stat().st_mode) == 0o600
+    data = json.loads(exported.read_text())
+    assert data["deps"] == ["lxml==5.3.0"]
 
 
 def test_uv_venv_from_live_process_argv(monkeypatch):

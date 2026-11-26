@@ -90,11 +90,14 @@ Bundled and opt-in, with no additional dependencies. Start `oa-mcp` or
 
 | Tool | What it returns |
 |---|---|
-| `settings_audit` | Installed modules (name, version, auto-install flag, state) and allowlisted configuration parameters for one database. |
+| `settings_audit` | Exports installed modules, allowlisted configuration parameters, `password_security`, and website features for one database to `<db>_settings.json` in a private `0700` run directory; returns a manifest with `run_dir`, `path`, and counts. |
 
-Call with `name` (instance name), `db`, and optionally `host` / `ssh_port`.
-The tool uses the instance's PostgreSQL connection and the normal pinned-host
-or multi-host restrictions. It returns structured data directly, without files.
+Call with `name` (instance name), `db`, optionally `output_dir`, and
+optionally `host` / `ssh_port`. The tool uses the instance's PostgreSQL
+connection and the normal pinned-host or multi-host restrictions, writing
+`<db>_settings.json` (`0600`) under `/tmp/oa-settings-audit/run-*` (or
+`output_dir`) and returning a compact manifest (`run_dir`, `path`,
+`modules_count`, `websites_count`).
 
 Installed modules include those pending an upgrade or uninstall (`state` is
 `to upgrade` or `to remove`), since both are still loaded; `to install`
@@ -165,6 +168,26 @@ blank. Missing keys do not establish effective defaults: behavior depends on
 the Odoo version and installed addons. The neutralization marker alone is not
 proof that a database contains no secrets.
 
+## `--enable-plugins=config-audit`
+
+Bundled and opt-in, with no additional dependencies. Start `oa-mcp` or
+`oa-mcp-multi` with `--enable-plugins=config-audit`.
+
+| Tool | What it returns |
+|---|---|
+| `config_audit` | Exports raw launcher config (`systemd`/`supervisor`), `config/odoo.conf` (fallback `config/server.conf` or `-c` path), and `config/server.env` into a fresh private `0700` run directory; returns a manifest of paths, `has_cli_override` / `cli_override_keys`, and `pg_role` (`role`, `found`, `rights` list, `error`). |
+
+Call with `name` (instance name), optionally `output_dir`, and optionally
+`host` / `ssh_port`. For `systemd` units it exports `systemctl --user cat` to
+`systemd.service`; for `supervisor` programs it exports the matching `.conf`
+file from `conf.d` to `supervisor.conf`. Raw files are written `0600` inside a
+`0700` directory under `/tmp/oa-config-audit` (never echoed into the MCP
+response, matching `users_audit`), so external tools can parse the unmodified
+configs. Delete `run_dir` once auditing is finished. `pg_role` queries
+`pg_roles` for the `db_user` in the Odoo config (falling back to the instance's
+PG user) to check `SUPERUSER` / `CREATEDB` / `CREATEROLE` / `LOGIN` rights; it
+is `null` when no `db_user` is configured.
+
 ## `--enable-plugins=venv-audit`
 
 Bundled and opt-in, with no additional dependencies. Start `oa-mcp` or
@@ -172,14 +195,16 @@ Bundled and opt-in, with no additional dependencies. Start `oa-mcp` or
 
 | Tool | What it returns |
 |---|---|
-| `venv_audit` | Full `venv_path`, `python_version`, `type` (`uv` or `legacy`), and frozen `deps` (`uv pip freeze` or `pip freeze`) for one instance. |
+| `venv_audit` | Exports full `venv_path`, `python_version`, `type` (`uv` or `legacy`), and frozen `deps` (`uv pip freeze` or `pip freeze`) for one instance to `venv.json` in a private `0700` run directory; returns a summary manifest with `run_dir`, `path`, and `deps_count`. |
 
-Call with `name` (instance name) and optionally `host` / `ssh_port`. Resolves
-the virtual environment from the live process (`VIRTUAL_ENV` or argv), falling
-back to the manager command / systemd `ExecStart` and `<workdir>/.venv` when
-stopped. Uses `pyvenv.cfg` (`uv = ...`) to distinguish `uv` venvs (frozen with
-`uv pip freeze --python <venv>`) from `legacy` venvs (frozen with the venv's
-own `pip freeze --all`, retrying without `--all` for older pip).
+Call with `name` (instance name), optionally `output_dir`, and optionally
+`host` / `ssh_port`. Writes `venv.json` (`0600`) under `/tmp/oa-venv-audit/run-*`
+(or `output_dir`) and returns a summary manifest. Resolves the virtual
+environment from the live process (`VIRTUAL_ENV` or argv), falling back to the
+manager command / systemd `ExecStart` and `<workdir>/.venv` when stopped. Uses
+`pyvenv.cfg` (`uv = ...`) to distinguish `uv` venvs (frozen with `uv pip freeze --python <venv>`)
+from `legacy` venvs (frozen with the venv's own `pip freeze --all`, retrying
+without `--all` for older pip).
 
 ## `--enable-plugins=users-audit`
 

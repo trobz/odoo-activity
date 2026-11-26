@@ -962,71 +962,117 @@ def pos_status(env: str) -> list[dict]:
 
 @mcp.tool()
 @_pinned_host
-def settings_audit(name: str, db: str, *, target: Host) -> dict:
-    """Retrieve installed modules and allowlisted stored config parameters.
+def settings_audit(name: str, db: str, output_dir: str | None = None, *, target: Host) -> dict:
+    """Export installed modules, allowlisted config parameters, and website features to JSON.
 
     Requires --enable-plugins=settings-audit. Reads PostgreSQL directly using
     the instance's connection settings; no odooly or odoo-db installation
-    required. Unset parameters are null, not inferred effective defaults.
-    When OCA password_security is installed, `password_security.companies`
-    lists each company's policy (before 17.0; from 17.0 it is in the
-    parameters); null when the module is not installed. When `website` is
-    installed, `websites` lists each configured website (`id`, `name`, plus
-    `domain` on 9.0+ and `auth_signup_uninvited` on 12.0+, which overrides
-    `auth_signup.invitation_scope`) and its `features`: `livechat`,
-    `contact_form`, `ecommerce` (`enabled`, `account_on_checkout`, active
-    `payment_providers`), `public_content` (published counts for jobs, events,
-    forums, blog posts, courses), `security` (`specific_user_account`, custom
-    head/footer code presence), and `privacy_and_tracking` (cookies bar,
-    3rd-party blocking, analytics/search-console presence, CDN, custom
-    robots.txt); `website_globals` reports anti-bot key presence (reCAPTCHA /
-    Turnstile, booleans only), form-exposed `ir.model` names, and public
-    mailing list count. Both are null when `website` is not installed.
+    required. Writes the full JSON (`<db>_settings.json`) as a `0600` file
+    inside a fresh private `0700` directory under `/tmp/oa-settings-audit` (or
+    `output_dir`) and returns a manifest with `run_dir`, `path`, and counts.
+    Unset parameters are null, not inferred effective defaults. When OCA
+    password_security is installed, `password_security.companies` lists each
+    company's policy (before 17.0; from 17.0 it is in the parameters); null
+    when the module is not installed. When `website` is installed, `websites`
+    and `website_globals` report configured websites, features, anti-bot key
+    presence, form-exposed models, and public mailing lists.
 
     Args:
         name: instance name from list_instances.
         db: database name.
+        output_dir: optional base directory for the private run directory.
         host: SSH alias or hostname; omit for the server's default host.
         ssh_port: optional SSH port.
     """
     if "settings-audit" not in _enabled_plugins:
         msg = "settings-audit disabled -- restart the server with --enable-plugins=settings-audit"
         raise ValueError(msg)
-    from odoo_activity.plugins.settings_audit import retrieve
+    if output_dir is not None and not _audit_name(output_dir):
+        msg = "output_dir must be a non-empty path string"
+        raise ValueError(msg)
+    from odoo_activity.plugins.settings_audit import export
 
     inst = _find(name, target)
     if inst is None:
         msg = "no such instance on target host"
         raise ValueError(msg)
-    return {"instance": name, **retrieve(db, probes.pg_target_of(inst, target), target)}
+    out = Path(output_dir).expanduser() if output_dir is not None else None
+    return export(name, db, probes.pg_target_of(inst, target), target, output_dir=out)
 
 
 @mcp.tool()
 @_pinned_host
-def venv_audit(name: str, *, target: Host) -> dict:
-    """Inspect the Python virtual environment backing an Odoo instance.
+def venv_audit(name: str, output_dir: str | None = None, *, target: Host) -> dict:
+    """Export the Python virtual environment audit for an Odoo instance to JSON.
 
     Requires --enable-plugins=venv-audit. Resolves the instance's full virtual
     environment path (from its live process, manager command line, or
     `<workdir>/.venv`), detects whether it is `uv`-managed or `legacy` via
-    `pyvenv.cfg`, reads its Python version, and returns frozen dependencies
-    from `uv pip freeze` or `pip freeze`.
+    `pyvenv.cfg`, reads its Python version, and freezes dependencies via
+    `uv pip freeze` or `pip freeze`. Writes the full JSON (`venv.json`,
+    including `deps`) as a `0600` file inside a fresh private `0700` directory
+    under `/tmp/oa-venv-audit` (or `output_dir`) and returns a summary manifest
+    with `run_dir`, `path`, `venv_path`, `python_version`, `type`, and
+    `deps_count`.
 
     Args:
         name: instance name from list_instances.
+        output_dir: optional base directory for the private run directory.
         host: SSH alias or hostname; omit for the server's default host.
         ssh_port: optional SSH port.
     """
     if "venv-audit" not in _enabled_plugins:
         msg = "venv-audit disabled -- restart the server with --enable-plugins=venv-audit"
         raise ValueError(msg)
-    from odoo_activity.plugins.venv_audit import retrieve
+    if output_dir is not None and not _audit_name(output_dir):
+        msg = "output_dir must be a non-empty path string"
+        raise ValueError(msg)
+    from odoo_activity.plugins.venv_audit import export
 
     inst = _find(name, target)
     if inst is None:
         msg = "no such instance on target host"
         raise ValueError(msg)
-    return {"instance": name, **retrieve(inst, target)}
+    out = Path(output_dir).expanduser() if output_dir is not None else None
+    return export(inst, target, output_dir=out)
+
+
+@mcp.tool()
+@_pinned_host
+def config_audit(name: str, output_dir: str | None = None, *, target: Host) -> dict:
+    """Export an instance's raw launcher and Odoo config files to a private run directory.
+
+    Requires --enable-plugins=config-audit. Exports the launcher unit/program
+    config (systemd/supervisor), `config/odoo.conf` (falling back to
+    `config/server.conf` or the instance's `-c` config path), and
+    `config/server.env` when present as raw `0600` files inside a fresh `0700`
+    directory under `/tmp/oa-config-audit` (or `output_dir`) for parsing by
+    external tools. Returns a manifest of source/export paths,
+    `has_cli_override` / `cli_override_keys` (flagging any Odoo CLI options
+    other than `-c`/`--config`, without echoing values), and `pg_role`
+    (`role`, `found`, enabled `rights` such as `SUPERUSER`/`CREATEDB`/`LOGIN`,
+    `error`), never raw file contents or secrets. Delete `run_dir` once done.
+
+    Args:
+        name: instance name from list_instances.
+        output_dir: optional base directory for the private run directory.
+        host: SSH alias or hostname; omit for the server's default host.
+        ssh_port: optional SSH port.
+    """
+    if "config-audit" not in _enabled_plugins:
+        msg = "config-audit disabled -- restart the server with --enable-plugins=config-audit"
+        raise ValueError(msg)
+    if output_dir is not None and not _audit_name(output_dir):
+        msg = "output_dir must be a non-empty path string"
+        raise ValueError(msg)
+    from odoo_activity.plugins.config_audit import retrieve
+
+    inst = _find(name, target)
+    if inst is None:
+        msg = "no such instance on target host"
+        raise ValueError(msg)
+    out = Path(output_dir).expanduser() if output_dir is not None else None
+    return {"instance": name, **retrieve(inst, target, output_dir=out)}
 
 
 _USERS_AUDIT_MAX_TARGETS = 100

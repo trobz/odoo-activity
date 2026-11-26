@@ -8,6 +8,7 @@ version, and collects installed dependencies via `uv pip freeze` or `pip freeze`
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -16,10 +17,13 @@ from typing import TYPE_CHECKING, Literal
 
 from odoo_activity import probes
 from odoo_activity.plugins import Plugin
+from odoo_activity.plugins._private import create_run_dir, instance_dir, safe_write
 from odoo_activity.probes import LOCAL, Host
 
 if TYPE_CHECKING:
     from odoo_activity.probes import Instance
+
+WORK_DIR = Path("/tmp/oa-venv-audit")
 
 VenvType = Literal["uv", "legacy"]
 
@@ -256,6 +260,24 @@ def retrieve(inst: Instance, host: Host = LOCAL) -> dict:
         "python_version": python_version,
         "type": venv_type,
         "deps": deps,
+    }
+
+
+def export(inst: Instance, host: Host = LOCAL, *, output_dir: Path | None = None) -> dict:
+    """Retrieve venv audit and write full JSON (including `deps`) to a private 0700 run directory."""
+    payload = retrieve(inst, host)
+    run = create_run_dir(WORK_DIR, output_dir)
+    dest_dir = instance_dir(run, host, inst["name"])
+    dest = dest_dir / "venv.json"
+    safe_write(dest, json.dumps({"instance": inst["name"], **payload}, indent=2) + "\n")
+    return {
+        "instance": inst["name"],
+        "run_dir": str(run),
+        "path": str(dest),
+        "venv_path": payload["venv_path"],
+        "python_version": payload["python_version"],
+        "type": payload["type"],
+        "deps_count": len(payload["deps"]),
     }
 
 

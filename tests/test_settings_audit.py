@@ -1,6 +1,9 @@
 """Configuration inventory: real SQL filtering and MCP opt-in/routing."""
 
+import json
 import sqlite3
+import stat
+from pathlib import Path
 
 import pytest
 
@@ -69,12 +72,14 @@ def test_plugin_is_discovered_but_opt_in():
     assert [p.name for p in plugins.select(installed, ["settings-audit"], [])] == ["settings-audit"]
 
 
-def test_mcp_gate_and_instance_connection(monkeypatch):
+def test_mcp_gate_and_instance_connection(monkeypatch, tmp_path):
     monkeypatch.setattr(mcp_server, "_resolve_host", lambda *_: LOCAL)
     monkeypatch.setattr(mcp_server, "_enabled_plugins", set())
     with pytest.raises(ValueError, match="settings-audit disabled"):
         mcp_server.settings_audit("instance", "db")
     monkeypatch.setattr(mcp_server, "_enabled_plugins", {"settings-audit"})
+    with pytest.raises(ValueError, match="output_dir must be a non-empty"):
+        mcp_server.settings_audit("instance", "db", output_dir="  ")
     monkeypatch.setattr(mcp_server, "_find", lambda *_: None)
     with pytest.raises(ValueError, match="no such instance"):
         mcp_server.settings_audit("instance", "db")
@@ -88,11 +93,27 @@ def test_mcp_gate_and_instance_connection(monkeypatch):
 
     def retrieve(database, actual_pg, host):
         assert database == "db" and actual_pg is pg and host is LOCAL
-        return {"database": database, "modules": [], "config_parameters": []}
+        return {
+            "database": database,
+            "modules": [{"name": "base", "version": "18.0", "auto_install": True, "state": "installed"}],
+            "config_parameters": [],
+            "password_security": None,
+            "websites": None,
+            "website_globals": None,
+        }
 
     monkeypatch.setattr(mcp_server.probes, "pg_target_of", connection)
     monkeypatch.setattr(ca, "retrieve", retrieve)
-    assert mcp_server.settings_audit("instance", "db")["instance"] == "instance"
+    manifest = mcp_server.settings_audit("instance", "db", output_dir=str(tmp_path))
+    assert manifest["instance"] == "instance"
+    assert manifest["database"] == "db"
+    assert manifest["modules_count"] == 1
+    assert manifest["websites_count"] is None
+    exported = Path(manifest["path"])
+    assert stat.S_IMODE(Path(manifest["run_dir"]).stat().st_mode) == 0o700
+    assert stat.S_IMODE(exported.stat().st_mode) == 0o600
+    data = json.loads(exported.read_text())
+    assert data["instance"] == "instance" and data["modules"][0]["name"] == "base"
 
 
 _TABLES = """

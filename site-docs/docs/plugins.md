@@ -130,17 +130,31 @@ tab. Verified back to v12.
 
 ## settings-audit
 
-An opt-in MCP plugin for installed modules and selected configuration settings.
-It reads PostgreSQL directly using the instance connection, without extra
-packages or odooly credentials. Enable it with `--enable-plugins=settings-audit`
-and call `settings_audit(name, db)`. See [MCP](mcp.md#--enable-pluginssettings-audit)
+An opt-in MCP plugin for exporting installed modules, allowlisted configuration
+settings, `password_security`, and website features to `<db>_settings.json`
+under `/tmp/oa-settings-audit` (private `0700` run directory). It reads
+PostgreSQL directly using the instance connection, without extra packages or
+odooly credentials. Enable it with `--enable-plugins=settings-audit` and call
+`settings_audit(name, db)`. See [MCP](mcp.md#--enable-pluginssettings-audit)
 for the parameter allowlist and unset-value semantics. It has no TUI tab.
+
+## config-audit
+
+An opt-in MCP plugin for exporting an instance's raw launcher configuration
+(systemd unit or supervisor program `.conf`), `config/odoo.conf` (falling back
+to `config/server.conf`), and `config/server.env` into a private `0700`
+directory under `/tmp/oa-config-audit` for external parsing, alongside
+PostgreSQL `db_user` role rights (`SUPERUSER` / `CREATEDB`). Raw file contents
+are never returned in the MCP response. Enable it with
+`--enable-plugins=config-audit` and call `config_audit(name)`. See
+[MCP](mcp.md#--enable-pluginsconfig-audit). It has no TUI tab.
 
 ## venv-audit
 
-An opt-in MCP plugin for inspecting the Python virtual environment backing an
+An opt-in MCP plugin for exporting the Python virtual environment backing an
 Odoo instance (`venv_path`, `python_version`, `type` (`uv` or `legacy`), and
-frozen `deps`). Enable it with `--enable-plugins=venv-audit` and call
+frozen `deps`) to `venv.json` under `/tmp/oa-venv-audit` (private `0700` run
+directory). Enable it with `--enable-plugins=venv-audit` and call
 `venv_audit(name)`. See [MCP](mcp.md#--enable-pluginsvenv-audit). It has no TUI
 tab.
 
