@@ -971,9 +971,17 @@ def config_audit(name: str, db: str, *, target: Host) -> dict:
     When OCA password_security is installed, `password_security.companies`
     lists each company's policy (before 17.0; from 17.0 it is in the
     parameters); null when the module is not installed. When `website` is
-    installed, `websites` lists each website's `domain` and
-    `auth_signup_uninvited` (which overrides `auth_signup.invitation_scope`
-    on Odoo 12.0+); null when `website` is not installed.
+    installed, `websites` lists each configured website (`id`, `name`, plus
+    `domain` on 9.0+ and `auth_signup_uninvited` on 12.0+, which overrides
+    `auth_signup.invitation_scope`) and its `features`: `livechat`,
+    `contact_form`, `ecommerce` (`enabled`, `account_on_checkout`, active
+    `payment_providers`), `public_content` (published counts for jobs, events,
+    forums, blog posts, courses), `security` (`specific_user_account`, custom
+    head/footer code presence), and `privacy_and_tracking` (cookies bar,
+    3rd-party blocking, analytics/search-console presence, CDN, custom
+    robots.txt); `website_globals` reports anti-bot key presence (reCAPTCHA /
+    Turnstile, booleans only), form-exposed `ir.model` names, and public
+    mailing list count. Both are null when `website` is not installed.
 
     Args:
         name: instance name from list_instances.

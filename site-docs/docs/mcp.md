@@ -121,11 +121,44 @@ has: `password_policy_enabled` (15.0), `password_length` and
 `explanations` map. On 17.0+ `companies` is empty and the policy is in the
 parameters above. Column values are typed (integer, boolean, `null`).
 
-`websites` is `null` unless `website` is installed. On Odoo 12.0+ each website
-has its own `auth_signup_uninvited` (`b2b`, `b2c`, or `null` to fall back to
-`auth_signup.invitation_scope`), overriding the `ir_config_parameter` value;
-`websites` lists each website (`id`, `name`, `domain`, `auth_signup_uninvited`),
-or `[]` on versions without `auth_signup_uninvited`.
+`websites` and `website_globals` are `null` unless `website` is installed. When
+installed, `websites` lists every configured website (`id`, `name`, `domain` on
+9.0+, and `auth_signup_uninvited` on 12.0+, which overrides
+`auth_signup.invitation_scope` with `b2b`, `b2c`, or `null`) along with its
+`features`:
+
+- `livechat`: `enabled` (`true` when `website_livechat` is installed and the
+  website has a `channel_id` assigned), `channel_id`, and `channel_name`.
+- `contact_form`: `enabled` (`true` when at least one published page on that
+  website renders a website form), `contactus_published` (whether `/contactus`
+  is published/active on that website), and `form_pages` (published page URLs
+  containing a website form, accounting for per-website COW overrides and
+  inherited form views such as `website_crm.contactus_form` on Odoo 8.0–14.0).
+- `ecommerce`: `enabled` (`website_sale` installed), `account_on_checkout`, and
+  active (`enabled`/`test`) `payment_providers` visible on that website (`code`,
+  `state`; supports both `payment_provider` on 16.0+ and `payment_acquirer` on
+  earlier versions).
+- `public_content`: published/active counts per website for `jobs`
+  (`website_hr_recruitment`), `events` (`website_event`), `forums`
+  (`website_forum`), `blog_posts` (`website_blog`), and `courses`
+  (`website_slides`); `null` when the corresponding module is not installed.
+- `security`: `specific_user_account`, `has_custom_code_head`, and
+  `has_custom_code_footer` (booleans only, never raw HTML/JS).
+- `privacy_and_tracking`: `cookies_bar`, `block_third_party_domains`,
+  `has_google_analytics`, `has_plausible`, `has_google_search_console`,
+  `cdn_activated`, `cdn_url` (when CDN is activated), and
+  `has_custom_robots_txt`.
+
+`website_globals` reports database-wide website settings:
+
+- `anti_bot`: `recaptcha_configured` (`google_recaptcha` installed and both
+  `recaptcha_public_key` and `recaptcha_private_key` non-empty) and
+  `turnstile_configured` (`website_cf_turnstile` installed and both
+  `cf.turnstile_site_key` and `cf.turnstile_secret_key` non-empty). Secret keys
+  are never exported.
+- `form_models`: sorted `ir.model` names with `website_form_access = true`.
+- `public_mailing_lists`: count of active public `mailing_list` records when
+  `website_mass_mailing` is installed, else `null`.
 
 Values are stored strings, with `null` for an absent key and `""` for a stored
 blank. Missing keys do not establish effective defaults: behavior depends on

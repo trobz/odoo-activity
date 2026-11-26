@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from odoo_activity.plugins.config_audit import _COMPANY_COLUMNS_SQL
+from odoo_activity.plugins.config_audit import _COMPANY_COLUMNS_SQL, _PAGE_COLUMNS_SQL, _WEBSITE_COLUMNS_SQL
 
 
 def test_company_columns_follow_search_path(tmp_path):
@@ -54,9 +54,23 @@ def test_company_columns_follow_search_path(tmp_path):
                     CREATE TABLE preceding.res_company (password_lower integer, password_upper integer);
                     ALTER TABLE preceding.res_company DROP COLUMN password_upper;
                     {_COMPANY_COLUMNS_SQL};
-                """,
+                    {_PAGE_COLUMNS_SQL};
+                    CREATE TABLE public.website (domain text, channel_id integer, cookies_bar boolean, secret text);
+                    {_WEBSITE_COLUMNS_SQL};
+                    INSERT INTO public.website VALUES ('https://example.com', 1, true, 'x');
+                    SELECT COUNT(*) FROM public.website WHERE cookies_bar = 't';
+                """,  # noqa: S608 — constant test SQL
             )
-            # First find public's table; then honor a table shadowing it.
-            assert output.splitlines() == ["password_history", "password_lower"]
+            # First find public's table; then honor a table shadowing it; missing
+            # website_page returns no rows without error; website returns allowlisted columns
+            # and boolean = 't' works against PostgreSQL boolean columns.
+            assert output.splitlines() == [
+                "password_history",
+                "password_lower",
+                "channel_id",
+                "cookies_bar",
+                "domain",
+                "1",
+            ]
         finally:
             run("pg_ctl", "-D", data, "-m", "immediate", "-w", "stop")
