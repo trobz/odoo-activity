@@ -1001,6 +1001,34 @@ def config_audit(name: str, db: str, *, target: Host) -> dict:
     return {"instance": name, **retrieve(db, probes.pg_target_of(inst, target), target)}
 
 
+@mcp.tool()
+@_pinned_host
+def venv_audit(name: str, *, target: Host) -> dict:
+    """Inspect the Python virtual environment backing an Odoo instance.
+
+    Requires --enable-plugins=venv-audit. Resolves the instance's full virtual
+    environment path (from its live process, manager command line, or
+    `<workdir>/.venv`), detects whether it is `uv`-managed or `legacy` via
+    `pyvenv.cfg`, reads its Python version, and returns frozen dependencies
+    from `uv pip freeze` or `pip freeze`.
+
+    Args:
+        name: instance name from list_instances.
+        host: SSH alias or hostname; omit for the server's default host.
+        ssh_port: optional SSH port.
+    """
+    if "venv-audit" not in _enabled_plugins:
+        msg = "venv-audit disabled -- restart the server with --enable-plugins=venv-audit"
+        raise ValueError(msg)
+    from odoo_activity.plugins.venv_audit import retrieve
+
+    inst = _find(name, target)
+    if inst is None:
+        msg = "no such instance on target host"
+        raise ValueError(msg)
+    return {"instance": name, **retrieve(inst, target)}
+
+
 _USERS_AUDIT_MAX_TARGETS = 100
 
 

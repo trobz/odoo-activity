@@ -165,6 +165,22 @@ blank. Missing keys do not establish effective defaults: behavior depends on
 the Odoo version and installed addons. The neutralization marker alone is not
 proof that a database contains no secrets.
 
+## `--enable-plugins=venv-audit`
+
+Bundled and opt-in, with no additional dependencies. Start `oa-mcp` or
+`oa-mcp-multi` with `--enable-plugins=venv-audit`.
+
+| Tool | What it returns |
+|---|---|
+| `venv_audit` | Full `venv_path`, `python_version`, `type` (`uv` or `legacy`), and frozen `deps` (`uv pip freeze` or `pip freeze`) for one instance. |
+
+Call with `name` (instance name) and optionally `host` / `ssh_port`. Resolves
+the virtual environment from the live process (`VIRTUAL_ENV` or argv), falling
+back to the manager command / systemd `ExecStart` and `<workdir>/.venv` when
+stopped. Uses `pyvenv.cfg` (`uv = ...`) to distinguish `uv` venvs (frozen with
+`uv pip freeze --python <venv>`) from `legacy` venvs (frozen with the venv's
+own `pip freeze --all`, retrying without `--all` for older pip).
+
 ## `--enable-plugins=users-audit`
 
 Opt-in batch export of Odoo user accounts and password hashes. Both

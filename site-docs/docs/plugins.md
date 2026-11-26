@@ -136,6 +136,14 @@ packages or odooly credentials. Enable it with `--enable-plugins=config-audit`
 and call `config_audit(name, db)`. See [MCP](mcp.md#--enable-pluginsconfig-audit)
 for the parameter allowlist and unset-value semantics. It has no TUI tab.
 
+## venv-audit
+
+An opt-in MCP plugin for inspecting the Python virtual environment backing an
+Odoo instance (`venv_path`, `python_version`, `type` (`uv` or `legacy`), and
+frozen `deps`). Enable it with `--enable-plugins=venv-audit` and call
+`venv_audit(name)`. See [MCP](mcp.md#--enable-pluginsvenv-audit). It has no TUI
+tab.
+
 ## users-audit and password-audit
 
 Both are opt-in credential plugins with no TUI surface: they run in the MCP
