@@ -104,7 +104,8 @@ Installed modules include those pending an upgrade or uninstall (`state` is
 modules are not installed yet and are left out.
 
 Parameters: `auth_signup.invitation_scope`, `auth_password_policy.minlength`,
-`auth_totp.policy`, `web.base.url`, `web.base.url.freeze`, `report.url`,
+`auth_totp.policy`, `base.login_cooldown_after`, `base.login_cooldown_duration`,
+`web.base.url`, `web.base.url.freeze`, `report.url`,
 `database.is_neutralized`, `database.is_configured_for_safe_testing`,
 `database.is_shrunk`, `database.is_anonymized`, `database.is_obfuscated`, and
 `database.source_dump_datetime`, plus the OCA `password_security` keys of

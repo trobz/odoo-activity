@@ -27,6 +27,7 @@ def test_inventory_filters_modules_and_secrets_preserving_unset_and_blank(monkey
             INSERT INTO ir_config_parameter VALUES
                 ('auth_signup.invitation_scope', 'b2b'),
                 ('auth_password_policy.minlength', '12'),
+                ('base.login_cooldown_after', '0'),
                 ('web.base.url', ''),
                 ('database.is_shrunk', 'True'),
                 ('database.source_dump_datetime', '20260519T143000'),
@@ -43,6 +44,8 @@ def test_inventory_filters_modules_and_secrets_preserving_unset_and_blank(monkey
     params = {p["key"]: p["value"] for p in result["config_parameters"]}
     assert params["auth_signup.invitation_scope"] == "b2b"
     assert params["auth_password_policy.minlength"] == "12"  # noqa: S105 — policy value, not a password
+    assert params["base.login_cooldown_after"] == "0"
+    assert params["base.login_cooldown_duration"] is None
     assert params["web.base.url"] == ""
     assert params["auth_totp.policy"] is None
     assert params["database.is_shrunk"] == "True"

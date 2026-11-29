@@ -39,6 +39,8 @@ PARAMETERS = {
     "auth_signup.invitation_scope": "Signup invitation scope",
     "auth_password_policy.minlength": "Minimum password length",
     "auth_totp.policy": "MFA policy (availability depends on installed addons)",
+    "base.login_cooldown_after": "Failed login attempts before cooldown (0 disables brute-force cooldown)",
+    "base.login_cooldown_duration": "Login cooldown duration in seconds",
     "web.base.url": "Canonical URL used for generated links",
     "web.base.url.freeze": "Whether automatic base URL updates are frozen",
     "report.url": "Base URL used for report rendering",
