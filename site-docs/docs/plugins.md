@@ -36,7 +36,7 @@ nothing to say.
 
 ## odooly
 
-The one bundled plugin today. It reads `~/odooly.ini` at startup and matches
+The login-based bundled plugin. It reads `~/odooly.ini` at startup and matches
 each database against it, which unlocks the actions that need a login:
 
 - an `ODOOLY` tag on every database row — green where an environment reaches
@@ -127,6 +127,46 @@ an older `pos.config` missing a newer field, `pos.payment.method` not
 existing at all before v14 — v12/v13 configure payment through plain
 `journal_ids` instead) shows as a blank cell rather than failing the whole
 tab. Verified back to v12.
+
+## settings-audit
+
+An opt-in MCP plugin for exporting installed modules, allowlisted configuration
+settings, `password_security`, and website features to `<db>_settings.json`
+under `/tmp/oa-settings-audit` (private `0700` run directory). It reads
+PostgreSQL directly using the instance connection, without extra packages or
+odooly credentials. Enable it with `--enable-plugins=settings-audit` and call
+`settings_audit(name, db)`. See [MCP](mcp.md#--enable-pluginssettings-audit)
+for the parameter allowlist and unset-value semantics. It has no TUI tab.
+
+## config-audit
+
+An opt-in MCP plugin for exporting an instance's raw launcher configuration
+(systemd unit or supervisor program `.conf`), `config/odoo.conf` (falling back
+to `config/server.conf`), and `config/server.env` into a private `0700`
+directory under `/tmp/oa-config-audit` for external parsing, alongside
+PostgreSQL `db_user` role rights (`SUPERUSER` / `CREATEDB`). Raw file contents
+are never returned in the MCP response. Enable it with
+`--enable-plugins=config-audit` and call `config_audit(name)`. See
+[MCP](mcp.md#--enable-pluginsconfig-audit). It has no TUI tab.
+
+## venv-audit
+
+An opt-in MCP plugin for exporting the Python virtual environment backing an
+Odoo instance (`venv_path`, `python_version`, `type` (`uv`, `legacy`, or
+`odoo.sh`), and frozen `deps`) to `venv.json` under `/tmp/oa-venv-audit`
+(private `0700` run directory). Enable it with `--enable-plugins=venv-audit` and
+call `venv_audit(name)`. See [MCP](mcp.md#--enable-pluginsvenv-audit). It has
+no TUI tab.
+
+## users-audit and password-audit
+
+Both are opt-in credential plugins with no TUI surface: they run in the MCP
+server (`oa-mcp` / `oa-mcp-multi`), where `users_audit` exports one
+`<db>_accounts.json` per database (including OAuth provider enabled status
+and per-user linkage) and `password_hashes` converts such a file
+into a hashcat target. Enable them with
+`--enable-plugins=users-audit,password-audit`; see [MCP](mcp.md) for the
+workflow and retention rules.
 
 ## Writing one
 
